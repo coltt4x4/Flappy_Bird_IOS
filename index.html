@@ -35,7 +35,7 @@
     inset: 0;
     height: 100vh;
     height: -webkit-fill-available;
-    height: 100dvh;
+    height: 100svh;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
     background: #1f7fd6;
     color: #ffffff;
@@ -76,8 +76,8 @@
     background: rgba(8, 42, 74, 0.55);
     color: #ffffff;
     cursor: pointer;
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+
+
     touch-action: manipulation;
   }
   button:active { background: rgba(8, 42, 74, 0.8); }
@@ -93,8 +93,8 @@
     padding: 7px 16px;
     border-radius: 999px;
     background: rgba(8, 42, 74, 0.45);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+
+
     font-size: 14px;
     font-weight: 600;
     white-space: nowrap;
@@ -123,7 +123,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 </head>
 <body>
-  <div id="startup" style="position:absolute;z-index:5;top:35%;left:10%;right:10%;text-align:center;padding:20px;background:#123a5c;border-radius:16px">Flappy Bird Hoops<br><br>Open this page in Safari to play. If this message remains visible, JavaScript or canvas is unavailable in this viewer.</div>
+  <div id="startup" style="position:absolute;z-index:5;top:35%;left:10%;right:10%;text-align:center;padding:20px;background:#123a5c;border-radius:16px">Flappy Bird Hoops<br><br>Open this page in Safari, Chrome, or another full browser to play. If this message remains visible, JavaScript or canvas is unavailable in this viewer.</div>
   <canvas id="game" tabindex="0"
     aria-label="Flappy Bird Hoops game. Tap, click, or press space to flap through the hoops."></canvas>
 
@@ -149,7 +149,7 @@
   var CAN_W = 58, CAN_H = 85;      // trash can, lid included
 
   var canvas = document.getElementById("game");
-  var ctx = canvas.getContext("2d");
+  var ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) return;
   var coarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
 
@@ -161,11 +161,8 @@
   var insetTop = 0, insetLeft = 0; // safe-area insets, in logical px
 
   function measure() {
-    var vw = window.innerWidth, vh = window.innerHeight;
-    if (window.visualViewport) {
-      vw = window.visualViewport.width;
-      vh = window.visualViewport.height;
-    }
+    var vw = canvas.clientWidth || window.innerWidth;
+    var vh = canvas.clientHeight || window.innerHeight;
     vw = Math.max(1, vw || document.documentElement.clientWidth || 430);
     vh = Math.max(1, vh || document.documentElement.clientHeight || 800);
     var aspect = vw / vh;
@@ -186,8 +183,9 @@
 
     // Crisp rendering on retina displays, capped for performance.
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
+    var pixelW = Math.round(W * dpr), pixelH = Math.round(H * dpr);
+    if (canvas.width !== pixelW) canvas.width = pixelW;
+    if (canvas.height !== pixelH) canvas.height = pixelH;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
@@ -223,9 +221,14 @@
     for (var b = 0; b < cans.length; b++) cans[b].x *= sx;
     if (lastHoopCy !== null) lastHoopCy *= sy;
   }
-  window.addEventListener("resize", refit);
-  window.addEventListener("orientationchange", function () { setTimeout(refit, 60); });
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", refit);
+  var resizeTimer;
+  function scheduleRefit() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { refit(); draw(); }, 180);
+  }
+  window.addEventListener("resize", scheduleRefit);
+  window.addEventListener("orientationchange", scheduleRefit);
+  if (window.ResizeObserver) new ResizeObserver(scheduleRefit).observe(canvas);
 
   // ---- Sound (tiny WebAudio blips, no assets) ----
   // iOS only lets audio start inside a user gesture, so the context is
@@ -324,7 +327,7 @@
     if (state !== "playing") return;
     state = "gameOver";
     deathAt = performance.now();
-    shake = 10;
+    shake = coarsePointer ? 0 : 10;
     if (score > best) { best = score; newBest = score > 0; try { localStorage.setItem("flappy-hoops-best", String(best)); } catch(e) {} }
     beep(220, 55, 0.35, "triangle", 0.18);
     if (navigator.vibrate) navigator.vibrate(60); // Android only; iOS ignores
@@ -762,6 +765,8 @@
   }
 
   function draw() {
+    ctx.fillStyle = "#1f7fd6";
+    ctx.fillRect(0, 0, W, H);
     ctx.save();
     if (shake > 0.2) {
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
